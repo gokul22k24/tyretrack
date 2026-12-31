@@ -177,3 +177,30 @@ CREATE TABLE IF NOT EXISTS tread_readings (
   CONSTRAINT fk_tr_tyre FOREIGN KEY (tyre_id)
     REFERENCES tyres (id) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
+-- AI Tyre Photo Analyses (stores only real model responses, never fake)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS tyre_photo_analyses (
+  id                       INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  vehicle_id               INT UNSIGNED NULL,
+  tyre_id                  INT UNSIGNED NULL,
+  file_name                VARCHAR(160) NOT NULL DEFAULT '',
+  mime_type                VARCHAR(50)  NOT NULL,
+  provider                 VARCHAR(40)  NOT NULL DEFAULT 'gemini',
+  model                    VARCHAR(60)  NOT NULL DEFAULT 'gemini-2.0-flash',
+  is_tyre_tread            TINYINT(1)   NOT NULL DEFAULT 1,
+  estimated_condition      ENUM('good','monitor','replace_soon','critical','uncertain') NOT NULL DEFAULT 'uncertain',
+  estimated_tread_range_mm VARCHAR(40)  NULL,
+  confidence_pct           TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  confidence_level         ENUM('low','medium','high') NOT NULL DEFAULT 'low',
+  observations             TEXT         NOT NULL,
+  limitations              TEXT         NOT NULL,
+  created_at               TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_tpa_tyre (tyre_id, created_at),
+  CONSTRAINT fk_tpa_vehicle FOREIGN KEY (vehicle_id)
+    REFERENCES vehicles (id) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT fk_tpa_tyre FOREIGN KEY (tyre_id)
+    REFERENCES tyres (id) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

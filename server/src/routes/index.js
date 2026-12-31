@@ -7,6 +7,7 @@ import tyreRoutes from './tyre.routes.js';
 import serviceRoutes from './service.routes.js';
 import alertRoutes from './alert.routes.js';
 import dashboardRoutes from './dashboard.routes.js';
+import aiRoutes from './ai.routes.js';
 
 const router = Router();
 
@@ -33,5 +34,6 @@ router.use('/vehicles', requireAuth, vehicleRoutes);
 router.use('/tyres', requireAuth, tyreRoutes);
 router.use('/services', requireAuth, serviceRoutes);
 router.use('/alerts', requireAuth, alertRoutes);
+router.use('/ai', requireAuth, aiRoutes);
 
 export default router;
