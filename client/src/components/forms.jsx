@@ -47,12 +47,14 @@ export function VehicleFormModal({ open, onClose, onSaved, initial }) {
 
   const validate = () => {
     const e = {};
-    if (!form.name?.trim()) e.name = 'Vehicle name is required';
-    if (!form.make?.trim()) e.make = 'Make is required';
+    if (!form.plate?.trim()) e.plate = 'Registration number is required';
+    if (!form.make?.trim()) e.make = 'Brand is required';
     if (!form.model?.trim()) e.model = 'Model is required';
     const year = Number(form.year);
     if (!year || year < 1950 || year > 2100) e.year = 'Enter a year between 1950 and 2100';
-    if (Number(form.odometer_km) < 0) e.odometer_km = 'Cannot be negative';
+    if (form.odometer_km === '' || form.odometer_km === null || Number(form.odometer_km) < 0) {
+      e.odometer_km = 'Enter a valid mileage (0 or greater)';
+    }
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -61,10 +63,12 @@ export function VehicleFormModal({ open, onClose, onSaved, initial }) {
     ev.preventDefault();
     if (!validate()) return;
     setSaving(true);
+    const make = form.make.trim();
+    const model = form.model.trim();
     const payload = {
-      name: form.name.trim(),
-      make: form.make.trim(),
-      model: form.model.trim(),
+      name: form.name?.trim() || `${make} ${model}`,
+      make,
+      model,
       year: Number(form.year),
       plate: form.plate?.trim() ? form.plate.trim().toUpperCase() : null,
       vehicle_type: form.vehicle_type,
@@ -107,23 +111,23 @@ export function VehicleFormModal({ open, onClose, onSaved, initial }) {
       }
     >
       <form id="vehicle-form" onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Vehicle name" required error={errors.name}>
+        <Field label="Registration number" required error={errors.plate}>
           <input
-            className={cx('input', errors.name && 'input-error')}
-            placeholder="e.g. City ZX"
-            value={form.name}
-            onChange={(e) => set('name', e.target.value)}
-          />
-        </Field>
-        <Field label="Registration plate" hint="Leave blank if not registered">
-          <input
-            className="input uppercase"
+            className={cx('input uppercase', errors.plate && 'input-error')}
             placeholder="TN01AB1234"
             value={form.plate || ''}
             onChange={(e) => set('plate', e.target.value)}
           />
         </Field>
-        <Field label="Make" required error={errors.make}>
+        <Field label="Display nickname" hint="Defaults to Brand + Model if blank">
+          <input
+            className="input"
+            placeholder="e.g. City ZX"
+            value={form.name}
+            onChange={(e) => set('name', e.target.value)}
+          />
+        </Field>
+        <Field label="Brand" required error={errors.make}>
           <input
             className={cx('input', errors.make && 'input-error')}
             placeholder="Honda"
@@ -149,11 +153,11 @@ export function VehicleFormModal({ open, onClose, onSaved, initial }) {
             onChange={(e) => set('year', e.target.value)}
           />
         </Field>
-        <Field label="Current odometer (km)" error={errors.odometer_km}>
+        <Field label="Mileage (km)" required error={errors.odometer_km}>
           <input
             type="number"
             min={0}
-            className="input"
+            className={cx('input', errors.odometer_km && 'input-error')}
             value={form.odometer_km}
             onChange={(e) => set('odometer_km', e.target.value)}
           />

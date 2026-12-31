@@ -167,7 +167,7 @@ export default function VehiclesPage() {
 
                 <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl bg-slate-50 p-3 text-center">
                   <div>
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Odometer</p>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Mileage</p>
                     <p className="mt-0.5 text-xs font-extrabold text-slate-800">
                       {formatNumber(v.odometer_km)} km
                     </p>

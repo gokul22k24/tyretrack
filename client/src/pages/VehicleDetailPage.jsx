@@ -1,8 +1,9 @@
 import { useCallback, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Pencil,
+  Trash2,
   Plus,
   Disc3,
   Wrench,
@@ -37,15 +38,30 @@ import { currency, formatDate, formatNumber } from '../lib/utils.js';
 
 export default function VehicleDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const fetchVehicle = useCallback(() => api.vehicle(id), [id]);
   const { data: vehicle, loading, error, reload } = useFetch(fetchVehicle, [id]);
   const toast = useToast();
 
   const [editVehicleOpen, setEditVehicleOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletingVehicle, setDeletingVehicle] = useState(false);
   const [tyreModal, setTyreModal] = useState({ open: false, initial: null });
   const [serviceModal, setServiceModal] = useState({ open: false, initial: null });
   const [retireTarget, setRetireTarget] = useState(null);
   const [retiring, setRetiring] = useState(false);
+
+  const handleDeleteVehicle = async () => {
+    setDeletingVehicle(true);
+    try {
+      await api.deleteVehicle(id);
+      toast.success('Vehicle deleted');
+      navigate('/vehicles', { replace: true });
+    } catch (err) {
+      toast.error(err.message);
+      setDeletingVehicle(false);
+    }
+  };
 
   const handleRetire = async () => {
     if (!retireTarget) return;
@@ -87,6 +103,13 @@ export default function VehicleDetailPage() {
           <Button variant="secondary" onClick={() => setEditVehicleOpen(true)}>
             <Pencil size={15} /> Edit vehicle
           </Button>
+          <Button
+            variant="ghost"
+            className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+            onClick={() => setDeleteOpen(true)}
+          >
+            <Trash2 size={15} /> Delete
+          </Button>
           <Button variant="secondary" onClick={() => setServiceModal({ open: true, initial: null })}>
             <Wrench size={15} /> Log service
           </Button>
@@ -105,7 +128,7 @@ export default function VehicleDetailPage() {
           </div>
         </Card>
         <Card className="p-4">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Odometer</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Mileage</p>
           <p className="mt-1.5 text-lg font-extrabold text-slate-900">
             {formatNumber(vehicle.odometer_km)} km
           </p>
@@ -301,6 +324,14 @@ export default function VehicleDetailPage() {
             ? `Mark ${retireTarget.brand} ${retireTarget.model || ''} (${retireTarget.position || 'unassigned'}) as retired? Its history will be preserved.`
             : ''
         }
+      />
+      <ConfirmDialog
+        open={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        onConfirm={handleDeleteVehicle}
+        loading={deletingVehicle}
+        title="Delete vehicle?"
+        message={`This will permanently delete "${vehicle.name}" and all of its tyres and service history.`}
       />
     </div>
   );

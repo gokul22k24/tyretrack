@@ -8,11 +8,18 @@ const VEHICLE_FIELDS = [
   'rotation_interval_km', 'is_primary',
 ];
 
-function normalise(body) {
+function normalise(body, { isCreate = false } = {}) {
+  const source = {
+    ...body,
+    plate: body.plate !== undefined ? body.plate : body.registration_number,
+    make: body.make !== undefined ? body.make : body.brand,
+    odometer_km: body.odometer_km !== undefined ? body.odometer_km : body.mileage,
+  };
+
   const data = {};
   for (const key of VEHICLE_FIELDS) {
-    if (body[key] === undefined) continue;
-    let value = body[key];
+    if (source[key] === undefined) continue;
+    let value = source[key];
     if (key === 'plate') value = value ? String(value).trim().toUpperCase() : null;
     if (key === 'name' || key === 'make' || key === 'model') value = String(value).trim();
     if (['year', 'odometer_km', 'rotation_interval_km', 'is_primary'].includes(key)) {
@@ -22,6 +29,9 @@ function normalise(body) {
       value = toNumber(value, undefined);
     }
     data[key] = value;
+  }
+  if (isCreate && !data.name && data.make && data.model) {
+    data.name = `${data.make} ${data.model}`.slice(0, 80);
   }
   if (data.is_primary !== undefined) data.is_primary = data.is_primary ? 1 : 0;
   return data;
@@ -34,15 +44,15 @@ function validate(data, { partial = false } = {}) {
       errors.push(`${label} is required`);
     }
   };
-  requireField('name', 'Vehicle name');
-  requireField('make', 'Make');
+  requireField('make', 'Brand');
   requireField('model', 'Model');
+  requireField('year', 'Year');
 
   if (data.year !== undefined && (data.year < 1950 || data.year > 2100)) {
     errors.push('Year must be between 1950 and 2100');
   }
   if (data.odometer_km !== undefined && data.odometer_km < 0) {
-    errors.push('Odometer cannot be negative');
+    errors.push('Mileage cannot be negative');
   }
   for (const key of ['recommended_front_psi', 'recommended_rear_psi']) {
     if (data[key] !== undefined && (data[key] < 10 || data[key] > 120)) {
@@ -126,7 +136,7 @@ export const getVehicle = asyncHandler(async (req, res) => {
 
 // POST /api/vehicles
 export const createVehicle = asyncHandler(async (req, res) => {
-  const data = normalise(req.body || {});
+  const data = normalise(req.body || {}, { isCreate: true });
   validate(data);
 
   // If this is marked primary, clear the flag on all other vehicles.
