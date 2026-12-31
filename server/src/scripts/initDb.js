@@ -71,6 +71,52 @@ export async function initializeDatabase() {
     } else {
       console.log(`[init-db] ${vehicleCount} vehicle(s) already present — skipping seed.`);
     }
+
+    // Seed starter pressure history if pressure_readings is empty.
+    const [prRows] = await conn.query(
+      `SELECT COUNT(*) AS count FROM \`${dbName}\`.pressure_readings;`,
+    );
+    if (Number(prRows[0].count) === 0) {
+      const [activeTyres] = await conn.query(
+        `SELECT id, vehicle_id, position, last_pressure_psi, target_pressure_psi
+           FROM \`${dbName}\`.tyres
+          WHERE status = 'active' AND last_pressure_psi > 0
+          LIMIT 12`,
+      );
+      const offsets = [
+        { daysAgo: 28, delta: 0.5 },
+        { daysAgo: 14, delta: -0.5 },
+        { daysAgo: 0, delta: 0 },
+      ];
+      for (const t of activeTyres) {
+        for (const off of offsets) {
+          const psi = Math.max(10, Math.round((Number(t.last_pressure_psi) + off.delta) * 10) / 10);
+          const bar = Math.round((psi / 14.5037738) * 100) / 100;
+          const target = Number(t.target_pressure_psi || 33);
+          const diff = psi - target;
+          const status = diff <= -3 ? 'low' : diff >= 3 ? 'high' : 'normal';
+          await conn.query(
+            `INSERT INTO \`${dbName}\`.pressure_readings
+              (vehicle_id, tyre_id, position, pressure_psi, pressure_bar, target_pressure_psi, status, recorded_at, notes)
+             VALUES (?, ?, ?, ?, ?, ?, ?, DATE_SUB(CURDATE(), INTERVAL ? DAY), ?)`,
+            [
+              t.vehicle_id,
+              t.id,
+              t.position,
+              psi,
+              bar,
+              target,
+              status,
+              off.daysAgo,
+              off.daysAgo === 0 ? 'Latest reading' : 'Routine cold check',
+            ],
+          );
+        }
+      }
+      if (activeTyres.length) {
+        console.log('[init-db] Seeded starter pressure history.');
+      }
+    }
     console.log(`[init-db] Database "${dbName}" is ready.`);
   } finally {
     await conn.end();

@@ -34,12 +34,14 @@ import { useFetch, useDebounced } from '../lib/hooks.js';
 import { api } from '../lib/api.js';
 import { useToast } from '../components/Toast.jsx';
 import { POSITIONS, TYRE_STATUS } from '../lib/constants.js';
-import { barToPsi, formatDate, formatNumber, psiToBar } from '../lib/utils.js';
+import { barToPsi, formatDate, formatNumber, psiToBar, toDateInputValue } from '../lib/utils.js';
 
 function QuickReadingModal({ tyre, onClose, onSaved }) {
   const [tread, setTread] = useState('');
   const [unit, setUnit] = useState('psi');
   const [pressureInput, setPressureInput] = useState('');
+  const [recordedAt, setRecordedAt] = useState(toDateInputValue(new Date()));
+  const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const toast = useToast();
 
@@ -48,6 +50,8 @@ function QuickReadingModal({ tyre, onClose, onSaved }) {
       setTread(tyre.current_tread_mm ?? '');
       setUnit('psi');
       setPressureInput(tyre.last_pressure_psi ?? '');
+      setRecordedAt(toDateInputValue(new Date()));
+      setNotes('');
     }
   }, [tyre]);
 
@@ -76,6 +80,8 @@ function QuickReadingModal({ tyre, onClose, onSaved }) {
         current_tread_mm: Number(tread),
         pressure: Number(pressureInput),
         pressure_unit: unit,
+        recorded_at: recordedAt,
+        notes,
       });
       toast.success('Reading updated');
       onSaved?.();
@@ -175,6 +181,25 @@ function QuickReadingModal({ tyre, onClose, onSaved }) {
             <PressureBadge pressurePsi={previewPsi} targetPsi={targetPsi} />
           </div>
         </div>
+
+        <Field label="Reading date" required>
+          <input
+            type="date"
+            required
+            className="input"
+            value={recordedAt}
+            onChange={(e) => setRecordedAt(e.target.value)}
+          />
+        </Field>
+        <Field label="Notes" hint="Optional (e.g. cold morning check)">
+          <input
+            type="text"
+            className="input"
+            placeholder="Cold check before trip"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+          />
+        </Field>
       </form>
     </Modal>
   );

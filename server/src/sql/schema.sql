@@ -128,3 +128,28 @@ CREATE TABLE IF NOT EXISTS maintenance_logs (
   CONSTRAINT chk_maint_odo CHECK (odometer_km >= 0),
   CONSTRAINT chk_maint_cost CHECK (cost >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
+-- Pressure readings history
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS pressure_readings (
+  id                  INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  vehicle_id          INT UNSIGNED NOT NULL,
+  tyre_id             INT UNSIGNED NOT NULL,
+  position            ENUM('FL','FR','ML','MR','RL','RR','RL_OUTER','RR_OUTER','SPARE','SPARE_2') NULL,
+  pressure_psi        DECIMAL(5,1) NOT NULL,
+  pressure_bar        DECIMAL(4,2) NOT NULL,
+  target_pressure_psi DECIMAL(5,1) NOT NULL DEFAULT 33.0,
+  status              ENUM('low','normal','high','unknown') NOT NULL DEFAULT 'normal',
+  recorded_at         DATE         NOT NULL,
+  notes               VARCHAR(250) NOT NULL DEFAULT '',
+  created_at          TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_pr_vehicle_date (vehicle_id, recorded_at),
+  KEY idx_pr_tyre_date (tyre_id, recorded_at),
+  KEY idx_pr_pos_date (position, recorded_at),
+  CONSTRAINT fk_pr_vehicle FOREIGN KEY (vehicle_id)
+    REFERENCES vehicles (id) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT fk_pr_tyre FOREIGN KEY (tyre_id)
+    REFERENCES tyres (id) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

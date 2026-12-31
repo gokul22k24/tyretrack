@@ -312,6 +312,8 @@ export const updateReading = asyncHandler(async (req, res) => {
   const unit = String(req.body?.pressure_unit || 'psi').toLowerCase();
   const rawPressure = toNumber(req.body?.pressure, null);
   const currentKm = toNumber(req.body?.current_km, null);
+  const recordedAt = String(req.body?.recorded_at || todayISO()).slice(0, 10);
+  const notes = String(req.body?.notes || '').trim().slice(0, 250);
 
   if (pressure === null && pressureBar !== null) {
     pressure = barToPsi(pressureBar);
@@ -328,14 +330,131 @@ export const updateReading = asyncHandler(async (req, res) => {
     data.last_pressure_psi = pressure;
   }
   if (currentKm !== null && currentKm >= 0) data.current_km = currentKm;
-  data.last_checked_at = todayISO();
+  data.last_checked_at = recordedAt;
 
   const merged = withEstimatedLife({ ...existing[0], ...data });
   data.estimated_remaining_km = merged.estimated_remaining_km;
 
   await pool.query(`UPDATE tyres SET ? WHERE id = ?`, [data, id]);
+
+  if (pressure !== null) {
+    const target = Number(existing[0].target_pressure_psi || 33);
+    await pool.query(
+      `INSERT INTO pressure_readings
+        (vehicle_id, tyre_id, position, pressure_psi, pressure_bar, target_pressure_psi, status, recorded_at, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        existing[0].vehicle_id,
+        id,
+        existing[0].position,
+        pressure,
+        psiToBar(pressure),
+        target,
+        pressureStatus(pressure, target),
+        recordedAt,
+        notes,
+      ],
+    );
+  }
+
   const [rows] = await pool.query(`${SELECT_WITH_VEHICLE} WHERE t.id = ?`, [id]);
   res.json({ success: true, message: 'Reading saved', data: formatTyreRow(rows[0]) });
+});
+
+// GET /api/tyres/pressure-history?vehicleId=&position=&from=&to=&status=
+export const listPressureHistory = asyncHandler(async (req, res) => {
+  const { vehicleId, position, from, to, status } = req.query;
+  const clauses = [];
+  const params = [];
+
+  if (vehicleId) {
+    clauses.push('pr.vehicle_id = ?');
+    params.push(Number(vehicleId));
+  }
+  if (position) {
+    clauses.push('pr.position = ?');
+    params.push(String(position).trim().toUpperCase());
+  }
+  if (from) {
+    clauses.push('pr.recorded_at >= ?');
+    params.push(String(from).slice(0, 10));
+  }
+  if (to) {
+    clauses.push('pr.recorded_at <= ?');
+    params.push(String(to).slice(0, 10));
+  }
+  if (status && ['low', 'normal', 'high'].includes(String(status))) {
+    clauses.push('pr.status = ?');
+    params.push(String(status));
+  }
+
+  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+  const [rows] = await pool.query(
+    `SELECT pr.*, v.name AS vehicle_name, v.plate AS plate,
+            t.brand AS brand, t.model AS model, t.size_spec AS size_spec
+       FROM pressure_readings pr
+       JOIN vehicles v ON v.id = pr.vehicle_id
+       JOIN tyres t ON t.id = pr.tyre_id
+      ${where}
+      ORDER BY pr.recorded_at DESC, pr.id DESC
+      LIMIT 500`,
+    params,
+  );
+
+  res.json({ success: true, data: rows });
+});
+
+// POST /api/tyres/pressure-history
+export const createPressureReading = asyncHandler(async (req, res) => {
+  const tyreId = toNumber(req.body?.tyre_id, null);
+  if (!tyreId) throw new ApiError(400, 'Select a tyre');
+
+  const [tyres] = await pool.query(`SELECT * FROM tyres WHERE id = ?`, [tyreId]);
+  if (!tyres.length) throw new ApiError(404, 'Tyre not found');
+  const tyre = tyres[0];
+
+  const unit = String(req.body?.pressure_unit || 'psi').toLowerCase();
+  let pressure = toNumber(req.body?.last_pressure_psi, null);
+  const rawPressure = toNumber(req.body?.pressure, null);
+  if (pressure === null && rawPressure !== null) {
+    pressure = unit === 'bar' ? barToPsi(rawPressure) : rawPressure;
+  }
+  if (pressure === null || pressure <= 0 || pressure > 150) {
+    throw new ApiError(400, 'Enter a valid pressure between 1 and 150 psi (0.1–10.3 bar)');
+  }
+
+  const recordedAt = String(req.body?.recorded_at || todayISO()).slice(0, 10);
+  const notes = String(req.body?.notes || '').trim().slice(0, 250);
+  const target = Number(tyre.target_pressure_psi || 33);
+  const pBar = psiToBar(pressure);
+  const stat = pressureStatus(pressure, target);
+
+  const [result] = await pool.query(
+    `INSERT INTO pressure_readings
+      (vehicle_id, tyre_id, position, pressure_psi, pressure_bar, target_pressure_psi, status, recorded_at, notes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [tyre.vehicle_id, tyre.id, tyre.position, pressure, pBar, target, stat, recordedAt, notes],
+  );
+
+  // Update tyre's latest pressure if this reading is current or newer.
+  if (!tyre.last_checked_at || recordedAt >= String(tyre.last_checked_at).slice(0, 10)) {
+    await pool.query(
+      `UPDATE tyres SET last_pressure_psi = ?, last_checked_at = ? WHERE id = ?`,
+      [pressure, recordedAt, tyre.id],
+    );
+  }
+
+  const [rows] = await pool.query(
+    `SELECT pr.*, v.name AS vehicle_name, v.plate AS plate,
+            t.brand AS brand, t.model AS model, t.size_spec AS size_spec
+       FROM pressure_readings pr
+       JOIN vehicles v ON v.id = pr.vehicle_id
+       JOIN tyres t ON t.id = pr.tyre_id
+      WHERE pr.id = ?`,
+    [result.insertId],
+  );
+
+  res.status(201).json({ success: true, message: 'Pressure reading recorded', data: rows[0] });
 });
 
 // DELETE /api/tyres/:id

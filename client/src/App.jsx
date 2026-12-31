@@ -6,6 +6,7 @@ import DashboardPage from './pages/DashboardPage.jsx';
 import VehiclesPage from './pages/VehiclesPage.jsx';
 import VehicleDetailPage from './pages/VehicleDetailPage.jsx';
 import TyresPage from './pages/TyresPage.jsx';
+import PressureHistoryPage from './pages/PressureHistoryPage.jsx';
 import ServicesPage from './pages/ServicesPage.jsx';
 import AlertsPage from './pages/AlertsPage.jsx';
 import CalculatorPage from './pages/CalculatorPage.jsx';
@@ -44,6 +45,7 @@ export default function App() {
             <Route path="/vehicles" element={<VehiclesPage />} />
             <Route path="/vehicles/:id" element={<VehicleDetailPage />} />
             <Route path="/tyres" element={<TyresPage />} />
+            <Route path="/pressure" element={<PressureHistoryPage />} />
             <Route path="/services" element={<ServicesPage />} />
             <Route path="/alerts" element={<AlertsPage />} />
             <Route path="/calculator" element={<CalculatorPage />} />

@@ -7,12 +7,16 @@ import {
   updateTyre,
   retireTyre,
   updateReading,
+  listPressureHistory,
+  createPressureReading,
   deleteTyre,
 } from '../controllers/tyre.controller.js';
 
 const router = Router();
 
 router.get('/', listTyres);
+router.get('/pressure-history', listPressureHistory);
+router.post('/pressure-history', createPressureReading);
 router.post('/register-set', registerTyreSet);
 router.get('/:id', getTyre);
 router.post('/', createTyre);
