@@ -1,0 +1,107 @@
+-- =====================================================================
+-- TyreTrack database schema (MySQL 8.0+, InnoDB, utf8mb4)
+-- =====================================================================
+
+CREATE DATABASE IF NOT EXISTS tyretrack
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+
+USE tyretrack;
+
+-- ---------------------------------------------------------------------
+-- Vehicles
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS vehicles (
+  id                       INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  name                     VARCHAR(80)  NOT NULL,
+  make                     VARCHAR(50)  NOT NULL,
+  model                    VARCHAR(50)  NOT NULL,
+  year                     SMALLINT     NOT NULL,
+  plate                    VARCHAR(20)  NULL,
+  vehicle_type             ENUM('sedan','hatchback','suv','truck','van','motorcycle','other')
+                                         NOT NULL DEFAULT 'sedan',
+  fuel_type                ENUM('petrol','diesel','electric','hybrid','cng','lpg','other')
+                                         NOT NULL DEFAULT 'petrol',
+  odometer_km              INT UNSIGNED NOT NULL DEFAULT 0,
+  recommended_front_psi    DECIMAL(4,1) NOT NULL DEFAULT 33.0,
+  recommended_rear_psi     DECIMAL(4,1) NOT NULL DEFAULT 32.0,
+  rotation_interval_km     INT UNSIGNED NOT NULL DEFAULT 10000,
+  is_primary               TINYINT(1)   NOT NULL DEFAULT 0,
+  created_at               TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at               TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_vehicle_plate (plate),
+  KEY idx_vehicle_primary (is_primary),
+  CONSTRAINT chk_vehicle_year CHECK (year BETWEEN 1950 AND 2100),
+  CONSTRAINT chk_vehicle_odo  CHECK (odometer_km >= 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
+-- Tyres
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS tyres (
+  id                          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  vehicle_id                  INT UNSIGNED NOT NULL,
+  position                    ENUM('FL','FR','ML','MR','RL','RR','RL_OUTER','RR_OUTER','SPARE','SPARE_2') NULL,
+  status                      ENUM('active','retired') NOT NULL DEFAULT 'active',
+  brand                       VARCHAR(60)  NOT NULL,
+  model                       VARCHAR(60)  NOT NULL DEFAULT '',
+  size_spec                   VARCHAR(30)  NOT NULL DEFAULT '',
+  serial_number               VARCHAR(50)  NULL,
+  category                    ENUM('all_season','summer','winter','all_terrain','highway','performance','spare_compact','other')
+                                           NOT NULL DEFAULT 'all_season',
+  expected_lifespan_km        INT UNSIGNED NULL,
+  dot_code                    VARCHAR(20)  NULL,
+  manufactured_at             DATE         NULL,
+  installed_at                DATE         NULL,
+  installed_odometer_km       INT UNSIGNED NOT NULL DEFAULT 0,
+  current_km                  INT UNSIGNED NOT NULL DEFAULT 0,
+  initial_tread_mm            DECIMAL(4,2) NOT NULL DEFAULT 8.00,
+  current_tread_mm            DECIMAL(4,2) NOT NULL DEFAULT 8.00,
+  wear_rate_mm_per_1000km     DECIMAL(5,3) NOT NULL DEFAULT 0.120,
+  estimated_remaining_km      INT UNSIGNED NOT NULL DEFAULT 50000,
+  last_pressure_psi           DECIMAL(5,1) NOT NULL DEFAULT 0.0,
+  target_pressure_psi         DECIMAL(5,1) NOT NULL DEFAULT 33.0,
+  last_checked_at             DATE         NULL,
+  last_rotated_at             DATE         NULL,
+  last_rotated_km             INT UNSIGNED NOT NULL DEFAULT 0,
+  purchase_cost               DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  retired_at                  DATE         NULL,
+  retired_reason              VARCHAR(200) NULL,
+  created_at                  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at                  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_tyre_serial (serial_number),
+  KEY idx_tyre_vehicle (vehicle_id, status, position),
+  KEY idx_tyre_status_tread (status, current_tread_mm),
+  CONSTRAINT fk_tyre_vehicle FOREIGN KEY (vehicle_id)
+    REFERENCES vehicles (id) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT chk_tread_current CHECK (current_tread_mm BETWEEN 0 AND 20),
+  CONSTRAINT chk_tread_initial CHECK (initial_tread_mm BETWEEN 1.6 AND 20),
+  CONSTRAINT chk_pressure CHECK (last_pressure_psi BETWEEN 0 AND 150)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
+-- Maintenance / service history
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS maintenance_logs (
+  id                INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  vehicle_id        INT UNSIGNED NOT NULL,
+  type              ENUM('rotation','alignment','balancing','puncture_repair','replacement',
+                         'pressure_inspection','tread_inspection','servicing','other') NOT NULL,
+  odometer_km       INT UNSIGNED NOT NULL DEFAULT 0,
+  performed_at      DATE         NOT NULL,
+  cost              DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  service_center    VARCHAR(100) NOT NULL DEFAULT '',
+  description       VARCHAR(300) NOT NULL DEFAULT '',
+  notes             VARCHAR(500) NOT NULL DEFAULT '',
+  created_at        TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at        TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_maint_vehicle_date (vehicle_id, performed_at),
+  KEY idx_maint_type_date (type, performed_at),
+  CONSTRAINT fk_maint_vehicle FOREIGN KEY (vehicle_id)
+    REFERENCES vehicles (id) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT chk_maint_odo CHECK (odometer_km >= 0),
+  CONSTRAINT chk_maint_cost CHECK (cost >= 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

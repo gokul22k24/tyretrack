@@ -1,0 +1,73 @@
+/**
+ * Database initializer.
+ *
+ * - Connects to MySQL WITHOUT selecting a database
+ * - Applies src/sql/schema.sql  (creates tyretrack + tables, idempotent)
+ * - Seeds demo data only when the vehicles table is empty
+ *
+ * Safe to run repeatedly:  npm run init-db
+ * Also invoked automatically by the server on first boot.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import mysql from 'mysql2/promise';
+import dotenv from 'dotenv';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const SQL_DIR = path.join(__dirname, '..', 'sql');
+
+dotenv.config({ path: path.join(__dirname, '..', '..', '.env') });
+
+const baseConfig = {
+  host: process.env.DB_HOST || 'localhost',
+  port: Number(process.env.DB_PORT) || 3306,
+  user: process.env.DB_USER || 'root',
+  password: process.env.DB_PASSWORD || '',
+  multipleStatements: true,
+  decimalNumbers: true,
+};
+
+const dbName = process.env.DB_NAME || 'tyretrack';
+
+function readSql(file) {
+  return fs.readFileSync(path.join(SQL_DIR, file), 'utf8');
+}
+
+export async function initializeDatabase() {
+  const conn = await mysql.createConnection(baseConfig);
+  try {
+    console.log('[init-db] Applying schema...');
+    await conn.query(readSql('schema.sql'));
+
+    const [rows] = await conn.query(
+      `SELECT COUNT(*) AS count FROM \`${dbName}\`.vehicles;`,
+    );
+    const vehicleCount = Number(rows[0].count);
+
+    if (vehicleCount === 0) {
+      console.log('[init-db] Empty database — seeding demo data...');
+      await conn.query(readSql('seed.sql'));
+      console.log('[init-db] Seed complete.');
+    } else {
+      console.log(`[init-db] ${vehicleCount} vehicle(s) already present — skipping seed.`);
+    }
+    console.log(`[init-db] Database "${dbName}" is ready.`);
+  } finally {
+    await conn.end();
+  }
+}
+
+// Allow direct execution: node src/scripts/initDb.js
+const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : '';
+if (invokedPath === fileURLToPath(import.meta.url)) {
+  initializeDatabase()
+    .then(() => process.exit(0))
+    .catch((err) => {
+      console.error('[init-db] Failed:', err.message);
+      if (err.code === 'ER_ACCESS_DENIED_ERROR') {
+        console.error('[init-db] Fix DB_USER / DB_PASSWORD in server/.env');
+      }
+      process.exit(1);
+    });
+}
