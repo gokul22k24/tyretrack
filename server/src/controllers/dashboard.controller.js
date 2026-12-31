@@ -4,6 +4,7 @@ import {
   buildAlerts,
   treadDistribution,
   monthlySpend,
+  tyreHealth,
   vehicleHealth,
 } from '../services/insights.service.js';
 import { loadAlertContext } from './alert.controller.js';
@@ -33,18 +34,46 @@ export const dashboardSummary = asyncHandler(async (req, res) => {
     const vehicleTyres = tyres.filter((t) => t.vehicle_id === v.id);
     const active = vehicleTyres.filter((t) => t.status === 'active');
     const treads = active.map((t) => Number(t.current_tread_mm));
+    const fourPositions = ['FL', 'FR', 'RL', 'RR'].map((pos) => {
+      const t = active.find((item) => item.position === pos);
+      if (!t) return { position: pos, empty: true };
+      return {
+        id: t.id,
+        position: pos,
+        brand: t.brand,
+        model: t.model,
+        size_spec: t.size_spec,
+        serial_number: t.serial_number,
+        current_tread_mm: Number(t.current_tread_mm),
+        initial_tread_mm: Number(t.initial_tread_mm),
+        last_pressure_psi: Number(t.last_pressure_psi),
+        target_pressure_psi: Number(t.target_pressure_psi),
+        current_km: Number(t.current_km || 0),
+        estimated_remaining_km: t.estimated_remaining_km,
+        last_checked_at: t.last_checked_at,
+        healthScore: tyreHealth(t),
+        empty: false,
+      };
+    });
+
     return {
       vehicleId: v.id,
       name: v.name,
+      make: v.make,
+      model: v.model,
+      year: v.year,
       plate: v.plate || '',
       vehicleType: v.vehicle_type,
       odometerKm: v.odometer_km,
+      recommendedFrontPsi: v.recommended_front_psi,
+      recommendedRearPsi: v.recommended_rear_psi,
       isPrimary: !!v.is_primary,
       healthScore: vehicleHealth(vehicleTyres),
       activeTyres: active.length,
       avgTreadMm: treads.length
         ? Math.round((treads.reduce((a, b) => a + b, 0) / treads.length) * 10) / 10
         : null,
+      fourTyres: fourPositions,
     };
   });
 
