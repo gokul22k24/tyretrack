@@ -3,6 +3,7 @@ import {
   listTyres,
   getTyre,
   createTyre,
+  registerTyreSet,
   updateTyre,
   retireTyre,
   updateReading,
@@ -12,6 +13,7 @@ import {
 const router = Router();
 
 router.get('/', listTyres);
+router.post('/register-set', registerTyreSet);
 router.get('/:id', getTyre);
 router.post('/', createTyre);
 router.put('/:id', updateTyre);

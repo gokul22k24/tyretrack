@@ -27,12 +27,12 @@ import {
   StatusBadge,
   HealthBadge,
 } from '../components/bits.jsx';
-import { TyreFormModal } from '../components/forms.jsx';
+import { TyreFormModal, RegisterFourTyresModal } from '../components/forms.jsx';
 import { useFetch, useDebounced } from '../lib/hooks.js';
 import { api } from '../lib/api.js';
 import { useToast } from '../components/Toast.jsx';
 import { POSITIONS, TYRE_STATUS } from '../lib/constants.js';
-import { formatNumber } from '../lib/utils.js';
+import { formatDate, formatNumber } from '../lib/utils.js';
 
 function QuickReadingModal({ tyre, onClose, onSaved }) {
   const [tread, setTread] = useState('');
@@ -127,6 +127,7 @@ export default function TyresPage() {
   const debouncedQ = useDebounced(search, 250);
 
   const [formModal, setFormModal] = useState({ open: false, initial: null });
+  const [fourModalOpen, setFourModalOpen] = useState(false);
   const [readingTyre, setReadingTyre] = useState(null);
   const [retireTarget, setRetireTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -196,6 +197,9 @@ export default function TyresPage() {
         title="Tyres"
         subtitle="Track tread depth, inflation pressure, and lifespan across your fleet"
       >
+        <Button variant="secondary" onClick={() => setFourModalOpen(true)}>
+          <Disc3 size={16} /> Register 4 tyres
+        </Button>
         <Button onClick={() => setFormModal({ open: true, initial: null })}>
           <Plus size={16} strokeWidth={2.5} /> Add tyre
         </Button>
@@ -273,6 +277,7 @@ export default function TyresPage() {
                   <th className="px-5 py-3.5">Tyre</th>
                   <th className="px-5 py-3.5">Vehicle</th>
                   <th className="px-5 py-3.5">Pos</th>
+                  <th className="px-5 py-3.5">Serial / Installed</th>
                   <th className="px-5 py-3.5">Tread</th>
                   <th className="px-5 py-3.5">Pressure</th>
                   <th className="px-5 py-3.5">Est. Life Left</th>
@@ -298,6 +303,14 @@ export default function TyresPage() {
                     </td>
                     <td className="px-5 py-3.5">
                       <PositionBadge position={t.position} />
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5">
+                      <p className="font-mono text-xs font-bold text-navy-900">
+                        {t.serial_number || '—'}
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        {t.installed_at ? formatDate(t.installed_at) : 'No date'}
+                      </p>
                     </td>
                     <td className="px-5 py-3.5">
                       <TreadCell mm={t.current_tread_mm} />
@@ -373,6 +386,13 @@ export default function TyresPage() {
         onSaved={reload}
         initial={formModal.initial}
         vehicles={vehicles || []}
+      />
+      <RegisterFourTyresModal
+        open={fourModalOpen}
+        onClose={() => setFourModalOpen(false)}
+        onSaved={reload}
+        vehicles={vehicles || []}
+        fixedVehicleId={vehicleId ? Number(vehicleId) : null}
       />
       <QuickReadingModal
         tyre={readingTyre}

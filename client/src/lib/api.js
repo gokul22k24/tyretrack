@@ -86,6 +86,7 @@ export const api = {
   tyres: (params) => http.get('/tyres', { params }),
   tyre: (id) => http.get(`/tyres/${id}`),
   createTyre: (body) => http.post('/tyres', body),
+  registerTyreSet: (body) => http.post('/tyres/register-set', body),
   updateTyre: (id, body) => http.put(`/tyres/${id}`, body),
   retireTyre: (id, reason) => http.patch(`/tyres/${id}/retire`, { reason }),
   saveReading: (id, body) => http.patch(`/tyres/${id}/reading`, body),

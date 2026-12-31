@@ -30,7 +30,7 @@ import {
   TyreBrand,
   ServiceBadge,
 } from '../components/bits.jsx';
-import { VehicleFormModal, TyreFormModal, ServiceFormModal } from '../components/forms.jsx';
+import { VehicleFormModal, TyreFormModal, RegisterFourTyresModal, ServiceFormModal } from '../components/forms.jsx';
 import { useFetch } from '../lib/hooks.js';
 import { api } from '../lib/api.js';
 import { useToast } from '../components/Toast.jsx';
@@ -47,6 +47,7 @@ export default function VehicleDetailPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletingVehicle, setDeletingVehicle] = useState(false);
   const [tyreModal, setTyreModal] = useState({ open: false, initial: null });
+  const [fourModalOpen, setFourModalOpen] = useState(false);
   const [serviceModal, setServiceModal] = useState({ open: false, initial: null });
   const [retireTarget, setRetireTarget] = useState(null);
   const [retiring, setRetiring] = useState(false);
@@ -155,9 +156,14 @@ export default function VehicleDetailPage() {
           title={`Tyres (${activeTyres.length} active, ${tyres.length - activeTyres.length} retired)`}
           subtitle="Track tread depth, cold pressure, and fitment position"
           action={
-            <Button size="sm" onClick={() => setTyreModal({ open: true, initial: null })}>
-              <Plus size={14} /> Add tyre
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="secondary" onClick={() => setFourModalOpen(true)}>
+                <Disc3 size={14} /> Register 4 tyres
+              </Button>
+              <Button size="sm" onClick={() => setTyreModal({ open: true, initial: null })}>
+                <Plus size={14} /> Add tyre
+              </Button>
+            </div>
           }
         />
         {tyres.length === 0 ? (
@@ -300,6 +306,13 @@ export default function VehicleDetailPage() {
         onClose={() => setTyreModal({ open: false, initial: null })}
         onSaved={reload}
         initial={tyreModal.initial}
+        vehicles={[vehicle]}
+        fixedVehicleId={vehicle.id}
+      />
+      <RegisterFourTyresModal
+        open={fourModalOpen}
+        onClose={() => setFourModalOpen(false)}
+        onSaved={reload}
         vehicles={[vehicle]}
         fixedVehicleId={vehicle.id}
       />

@@ -23,10 +23,15 @@ const NUMERIC_FIELDS = new Set([
 ]);
 
 function normalise(body) {
+  const source = {
+    ...body,
+    size_spec: body.size_spec !== undefined ? body.size_spec : body.size,
+    installed_at: body.installed_at !== undefined ? body.installed_at : body.installation_date,
+  };
   const data = {};
   for (const key of TYRE_FIELDS) {
-    if (body[key] === undefined) continue;
-    let value = body[key];
+    if (source[key] === undefined) continue;
+    let value = source[key];
 
     if (value === '' && NULLABLE_TEXT.has(key)) value = null;
     if (typeof value === 'string' && ['serial_number', 'dot_code'].includes(key) && value) {
@@ -139,6 +144,118 @@ export const createTyre = asyncHandler(async (req, res) => {
   const [result] = await pool.query(`INSERT INTO tyres SET ?`, [data]);
   const [rows] = await pool.query(`${SELECT_WITH_VEHICLE} WHERE t.id = ?`, [result.insertId]);
   res.status(201).json({ success: true, message: 'Tyre added to inventory', data: rows[0] });
+});
+
+const FOUR_POSITIONS = ['FL', 'FR', 'RL', 'RR'];
+
+// POST /api/tyres/register-set  — register 4 tyres (FL, FR, RL, RR) in one transaction
+export const registerTyreSet = asyncHandler(async (req, res) => {
+  const vehicleId = toNumber(req.body?.vehicle_id, null);
+  const items = Array.isArray(req.body?.tyres) ? req.body.tyres : [];
+
+  if (!vehicleId) throw new ApiError(400, 'Vehicle is required');
+  if (items.length !== 4) {
+    throw new ApiError(400, 'Exactly 4 tyres (FL, FR, RL, RR) are required');
+  }
+
+  const [vehicles] = await pool.query(
+    `SELECT id, recommended_front_psi, recommended_rear_psi, odometer_km FROM vehicles WHERE id = ?`,
+    [vehicleId],
+  );
+  if (!vehicles.length) throw new ApiError(400, 'Selected vehicle does not exist');
+  const vehicle = vehicles[0];
+
+  const seenPositions = new Set();
+  const seenSerials = new Set();
+  const prepared = [];
+
+  for (let i = 0; i < items.length; i += 1) {
+    const raw = items[i] || {};
+    const pos = String(raw.position || FOUR_POSITIONS[i]).trim().toUpperCase();
+    if (!FOUR_POSITIONS.includes(pos)) {
+      throw new ApiError(400, `Invalid tyre position "${pos}". Must be FL, FR, RL, or RR`);
+    }
+    if (seenPositions.has(pos)) {
+      throw new ApiError(400, `Duplicate position ${pos} in submission`);
+    }
+    seenPositions.add(pos);
+
+    const brand = String(raw.brand || '').trim();
+    const sizeSpec = String(raw.size_spec ?? raw.size ?? '').trim();
+    const serialNumber = String(raw.serial_number || '').trim().toUpperCase();
+    const installedAt = String(raw.installed_at ?? raw.installation_date ?? '').trim();
+
+    if (!brand) throw new ApiError(400, `${pos}: Brand is required`);
+    if (!sizeSpec) throw new ApiError(400, `${pos}: Size is required`);
+    if (!serialNumber) throw new ApiError(400, `${pos}: Serial number is required`);
+    if (!installedAt) throw new ApiError(400, `${pos}: Installation date is required`);
+
+    if (seenSerials.has(serialNumber)) {
+      throw new ApiError(400, `Duplicate serial number "${serialNumber}" in the 4-tyre set`);
+    }
+    seenSerials.add(serialNumber);
+
+    const targetPsi =
+      pos === 'FL' || pos === 'FR'
+        ? Number(vehicle.recommended_front_psi || 33)
+        : Number(vehicle.recommended_rear_psi || 32);
+
+    prepared.push(
+      withEstimatedLife({
+        vehicle_id: vehicleId,
+        position: pos,
+        status: 'active',
+        brand,
+        model: String(raw.model || '').trim(),
+        size_spec: sizeSpec,
+        serial_number: serialNumber,
+        category: raw.category || 'all_season',
+        installed_at: installedAt,
+        installed_odometer_km: Number(vehicle.odometer_km || 0),
+        initial_tread_mm: toNumber(raw.initial_tread_mm, 8),
+        current_tread_mm: toNumber(raw.current_tread_mm, 8),
+        wear_rate_mm_per_1000km: 0.12,
+        last_pressure_psi: targetPsi,
+        target_pressure_psi: targetPsi,
+        last_checked_at: todayISO(),
+      }),
+    );
+  }
+
+  const serialList = Array.from(seenSerials);
+  const [dups] = await pool.query(
+    `SELECT serial_number FROM tyres WHERE serial_number IN (?)`,
+    [serialList],
+  );
+  if (dups.length) {
+    throw new ApiError(
+      409,
+      `Serial number already registered: ${dups.map((d) => d.serial_number).join(', ')}`,
+    );
+  }
+
+  const conn = await pool.getConnection();
+  const insertedIds = [];
+  try {
+    await conn.beginTransaction();
+    for (const row of prepared) {
+      const [result] = await conn.query(`INSERT INTO tyres SET ?`, [row]);
+      insertedIds.push(result.insertId);
+    }
+    await conn.commit();
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+
+  const [created] = await pool.query(`${SELECT_WITH_VEHICLE} WHERE t.id IN (?)`, [insertedIds]);
+  res.status(201).json({
+    success: true,
+    message: '4 tyres registered (FL, FR, RL, RR)',
+    data: created.map((t) => ({ ...t, healthScore: tyreHealth(t) })),
+  });
 });
 
 // PUT /api/tyres/:id

@@ -469,6 +469,208 @@ export function TyreFormModal({ open, onClose, onSaved, initial, vehicles = [], 
   );
 }
 
+/* =========================== REGISTER 4 TYRES ============================= */
+
+const FOUR_WHEEL_POSITIONS = [
+  { position: 'FL', label: 'Front Left (FL)' },
+  { position: 'FR', label: 'Front Right (FR)' },
+  { position: 'RL', label: 'Rear Left (RL)' },
+  { position: 'RR', label: 'Rear Right (RR)' },
+];
+
+export function RegisterFourTyresModal({ open, onClose, onSaved, vehicles = [], fixedVehicleId = null }) {
+  const [vehicleId, setVehicleId] = useState('');
+  const [rows, setRows] = useState([]);
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+  const toast = useToast();
+
+  useEffect(() => {
+    if (!open) return;
+    const today = toDateInputValue(new Date());
+    setVehicleId(fixedVehicleId ? String(fixedVehicleId) : String(vehicles[0]?.id || ''));
+    setErrors({});
+    setRows(
+      FOUR_WHEEL_POSITIONS.map((p) => ({
+        position: p.position,
+        label: p.label,
+        brand: '',
+        size_spec: '',
+        serial_number: '',
+        installed_at: today,
+      })),
+    );
+  }, [open, fixedVehicleId, vehicles]);
+
+  const updateRow = (idx, key, value) => {
+    setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, [key]: value } : r)));
+  };
+
+  const applyFirstToAll = () => {
+    if (!rows.length) return;
+    const first = rows[0];
+    setRows((prev) =>
+      prev.map((r, idx) =>
+        idx === 0
+          ? r
+          : {
+              ...r,
+              brand: first.brand || r.brand,
+              size_spec: first.size_spec || r.size_spec,
+              installed_at: first.installed_at || r.installed_at,
+            },
+      ),
+    );
+  };
+
+  const validate = () => {
+    const e = {};
+    if (!vehicleId) e.vehicleId = 'Select a vehicle';
+    const seenSerials = new Set();
+    rows.forEach((r, idx) => {
+      if (!r.brand.trim()) e[`brand_${idx}`] = 'Brand is required';
+      if (!r.size_spec.trim()) e[`size_${idx}`] = 'Size is required';
+      const sn = r.serial_number.trim().toUpperCase();
+      if (!sn) e[`serial_${idx}`] = 'Serial number is required';
+      else if (seenSerials.has(sn)) e[`serial_${idx}`] = 'Duplicate serial number';
+      else seenSerials.add(sn);
+      if (!r.installed_at) e[`date_${idx}`] = 'Date is required';
+    });
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  };
+
+  const submit = async (ev) => {
+    ev.preventDefault();
+    if (!validate()) return;
+    setSaving(true);
+    try {
+      await api.registerTyreSet({
+        vehicle_id: Number(vehicleId),
+        tyres: rows.map((r) => ({
+          position: r.position,
+          brand: r.brand.trim(),
+          size_spec: r.size_spec.trim(),
+          serial_number: r.serial_number.trim().toUpperCase(),
+          installed_at: r.installed_at,
+        })),
+      });
+      toast.success('All 4 tyres registered (FL, FR, RL, RR)');
+      onSaved?.();
+      onClose();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="xl"
+      title="Register 4 tyres"
+      subtitle="Register Front Left, Front Right, Rear Left, and Rear Right tyres together"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="submit" form="four-tyres-form" loading={saving}>
+            Register 4 tyres
+          </Button>
+        </>
+      }
+    >
+      <form id="four-tyres-form" onSubmit={submit} className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          {!fixedVehicleId ? (
+            <Field label="Vehicle" required error={errors.vehicleId} className="min-w-[240px] flex-1">
+              <select
+                className={cx('input', errors.vehicleId && 'input-error')}
+                value={vehicleId}
+                onChange={(e) => setVehicleId(e.target.value)}
+              >
+                <option value="">Select vehicle…</option>
+                {vehicles.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name} {v.plate ? `· ${v.plate}` : ''}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          ) : (
+            <Field label="Vehicle" className="min-w-[240px] flex-1">
+              <input
+                className="input bg-slate-50"
+                readOnly
+                value={
+                  vehicles.find((v) => String(v.id) === String(fixedVehicleId))?.name ||
+                  `Vehicle #${fixedVehicleId}`
+                }
+              />
+            </Field>
+          )}
+          <Button type="button" variant="subtle" size="sm" onClick={applyFirstToAll}>
+            Copy FL brand, size &amp; date to all 4
+          </Button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {rows.map((r, idx) => (
+            <div
+              key={r.position}
+              className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4"
+            >
+              <div className="mb-3 flex items-center justify-between">
+                <span className="text-sm font-extrabold text-navy-900">{r.label}</span>
+                <span className="rounded-md bg-navy-900 px-2 py-0.5 font-mono text-[11px] font-bold text-electric-400">
+                  {r.position}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field label="Brand" required error={errors[`brand_${idx}`]}>
+                  <input
+                    className={cx('input', errors[`brand_${idx}`] && 'input-error')}
+                    placeholder="Michelin"
+                    value={r.brand}
+                    onChange={(e) => updateRow(idx, 'brand', e.target.value)}
+                  />
+                </Field>
+                <Field label="Size" required error={errors[`size_${idx}`]}>
+                  <input
+                    className={cx('input', errors[`size_${idx}`] && 'input-error')}
+                    placeholder="195/65 R15"
+                    value={r.size_spec}
+                    onChange={(e) => updateRow(idx, 'size_spec', e.target.value)}
+                  />
+                </Field>
+                <Field label="Serial number" required error={errors[`serial_${idx}`]}>
+                  <input
+                    className={cx('input uppercase', errors[`serial_${idx}`] && 'input-error')}
+                    placeholder={`SN-${r.position}-001`}
+                    value={r.serial_number}
+                    onChange={(e) => updateRow(idx, 'serial_number', e.target.value)}
+                  />
+                </Field>
+                <Field label="Installation date" required error={errors[`date_${idx}`]}>
+                  <input
+                    type="date"
+                    className={cx('input', errors[`date_${idx}`] && 'input-error')}
+                    value={r.installed_at}
+                    onChange={(e) => updateRow(idx, 'installed_at', e.target.value)}
+                  />
+                </Field>
+              </div>
+            </div>
+          ))}
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 /* ================================ SERVICE ================================= */
 
 const SERVICE_DEFAULTS = {
