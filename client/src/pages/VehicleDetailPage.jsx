@@ -27,6 +27,7 @@ import {
   PositionBadge,
   StatusBadge,
   TreadCell,
+  PressureCell,
   TyreBrand,
   ServiceBadge,
 } from '../components/bits.jsx';
@@ -202,8 +203,11 @@ export default function VehicleDetailPage() {
                     <td className="px-5 py-3.5">
                       <TreadCell mm={t.current_tread_mm} />
                     </td>
-                    <td className="whitespace-nowrap px-5 py-3.5 font-semibold text-slate-700">
-                      {t.last_pressure_psi || 0} <span className="text-xs text-slate-400">/ {t.target_pressure_psi} psi</span>
+                    <td className="px-5 py-3.5">
+                      <PressureCell
+                        pressurePsi={t.last_pressure_psi}
+                        targetPsi={t.target_pressure_psi}
+                      />
                     </td>
                     <td className="px-5 py-3.5">
                       <StatusBadge status={t.status} />

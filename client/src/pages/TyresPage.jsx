@@ -24,6 +24,8 @@ import {
   TyreBrand,
   PositionBadge,
   TreadCell,
+  PressureCell,
+  PressureBadge,
   StatusBadge,
   HealthBadge,
 } from '../components/bits.jsx';
@@ -32,20 +34,38 @@ import { useFetch, useDebounced } from '../lib/hooks.js';
 import { api } from '../lib/api.js';
 import { useToast } from '../components/Toast.jsx';
 import { POSITIONS, TYRE_STATUS } from '../lib/constants.js';
-import { formatDate, formatNumber } from '../lib/utils.js';
+import { barToPsi, formatDate, formatNumber, psiToBar } from '../lib/utils.js';
 
 function QuickReadingModal({ tyre, onClose, onSaved }) {
   const [tread, setTread] = useState('');
-  const [pressure, setPressure] = useState('');
+  const [unit, setUnit] = useState('psi');
+  const [pressureInput, setPressureInput] = useState('');
   const [saving, setSaving] = useState(false);
   const toast = useToast();
 
   useEffect(() => {
     if (tyre) {
       setTread(tyre.current_tread_mm ?? '');
-      setPressure(tyre.last_pressure_psi ?? '');
+      setUnit('psi');
+      setPressureInput(tyre.last_pressure_psi ?? '');
     }
   }, [tyre]);
+
+  const switchUnit = (nextUnit) => {
+    if (nextUnit === unit) return;
+    const val = Number(pressureInput);
+    if (Number.isFinite(val) && val > 0) {
+      setPressureInput(nextUnit === 'bar' ? String(psiToBar(val)) : String(barToPsi(val)));
+    }
+    setUnit(nextUnit);
+  };
+
+  const previewPsi =
+    unit === 'bar' ? barToPsi(Number(pressureInput || 0)) : Number(pressureInput || 0);
+  const previewBar =
+    unit === 'bar' ? Number(pressureInput || 0) : psiToBar(Number(pressureInput || 0));
+  const targetPsi = Number(tyre?.target_pressure_psi || 0);
+  const targetBar = psiToBar(targetPsi);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -54,7 +74,8 @@ function QuickReadingModal({ tyre, onClose, onSaved }) {
     try {
       await api.saveReading(tyre.id, {
         current_tread_mm: Number(tread),
-        last_pressure_psi: Number(pressure),
+        pressure: Number(pressureInput),
+        pressure_unit: unit,
       });
       toast.success('Reading updated');
       onSaved?.();
@@ -71,7 +92,7 @@ function QuickReadingModal({ tyre, onClose, onSaved }) {
       open={Boolean(tyre)}
       onClose={onClose}
       size="sm"
-      title="Quick tread & pressure check"
+      title="Record tread & pressure"
       subtitle={tyre ? `${tyre.brand} ${tyre.model || ''} · ${tyre.vehicle_name}` : ''}
       footer={
         <>
@@ -97,22 +118,63 @@ function QuickReadingModal({ tyre, onClose, onSaved }) {
             onChange={(e) => setTread(e.target.value)}
           />
         </Field>
-        <Field
-          label="Cold tyre pressure (psi)"
-          required
-          hint={tyre?.target_pressure_psi ? `Target: ${tyre.target_pressure_psi} psi` : undefined}
-        >
+
+        <div>
+          <div className="mb-1.5 flex items-center justify-between">
+            <label className="label mb-0">
+              Cold tyre pressure <span className="text-rose-500">*</span>
+            </label>
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => switchUnit('psi')}
+                className={
+                  unit === 'psi'
+                    ? 'rounded-md bg-navy-900 px-2.5 py-1 text-white shadow-sm'
+                    : 'px-2.5 py-1 text-slate-600 hover:text-navy-900'
+                }
+              >
+                PSI
+              </button>
+              <button
+                type="button"
+                onClick={() => switchUnit('bar')}
+                className={
+                  unit === 'bar'
+                    ? 'rounded-md bg-navy-900 px-2.5 py-1 text-white shadow-sm'
+                    : 'px-2.5 py-1 text-slate-600 hover:text-navy-900'
+                }
+              >
+                Bar
+              </button>
+            </div>
+          </div>
+
           <input
             type="number"
-            step="0.5"
+            step={unit === 'bar' ? '0.01' : '0.5'}
             min={0}
-            max={150}
+            max={unit === 'bar' ? 10.3 : 150}
             required
             className="input"
-            value={pressure}
-            onChange={(e) => setPressure(e.target.value)}
+            value={pressureInput}
+            onChange={(e) => setPressureInput(e.target.value)}
           />
-        </Field>
+
+          <div className="mt-2.5 flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs">
+            <div className="text-slate-600">
+              <p className="font-semibold">
+                {previewPsi.toFixed(1)} psi · {previewBar.toFixed(2)} bar
+              </p>
+              {targetPsi > 0 && (
+                <p className="text-[11px] text-slate-400">
+                  Recommended: {targetPsi.toFixed(1)} psi ({targetBar.toFixed(2)} bar)
+                </p>
+              )}
+            </div>
+            <PressureBadge pressurePsi={previewPsi} targetPsi={targetPsi} />
+          </div>
+        </div>
       </form>
     </Modal>
   );
@@ -315,9 +377,11 @@ export default function TyresPage() {
                     <td className="px-5 py-3.5">
                       <TreadCell mm={t.current_tread_mm} />
                     </td>
-                    <td className="whitespace-nowrap px-5 py-3.5">
-                      <span className="font-bold text-slate-800">{t.last_pressure_psi ?? 0}</span>
-                      <span className="text-xs text-slate-400"> / {t.target_pressure_psi} psi</span>
+                    <td className="px-5 py-3.5">
+                      <PressureCell
+                        pressurePsi={t.last_pressure_psi}
+                        targetPsi={t.target_pressure_psi}
+                      />
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 font-semibold text-slate-600">
                       {t.estimated_remaining_km !== null && t.estimated_remaining_km !== undefined

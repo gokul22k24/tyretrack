@@ -88,3 +88,27 @@ export function toDateInputValue(value) {
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
 }
+
+const PSI_PER_BAR = 14.5037738;
+
+export function psiToBar(psi) {
+  const n = Number(psi);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.round((n / PSI_PER_BAR) * 100) / 100;
+}
+
+export function barToPsi(bar) {
+  const n = Number(bar);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.round(n * PSI_PER_BAR * 10) / 10;
+}
+
+export function getPressureStatus(pressurePsi, targetPsi) {
+  const p = Number(pressurePsi || 0);
+  const t = Number(targetPsi || 0);
+  if (!(p > 0) || !(t > 0)) return { status: 'unknown', label: 'No data', tone: 'slate', diffPsi: 0 };
+  const diff = Math.round((p - t) * 10) / 10;
+  if (diff <= -3) return { status: 'low', label: 'Low', tone: 'rose', diffPsi: diff };
+  if (diff >= 3) return { status: 'high', label: 'High', tone: 'orange', diffPsi: diff };
+  return { status: 'normal', label: 'Normal', tone: 'emerald', diffPsi: diff };
+}

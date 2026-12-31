@@ -1,6 +1,6 @@
 import { pool } from '../config/db.js';
 import { asyncHandler, ApiError, toNumber, todayISO } from '../utils/http.js';
-import { tyreHealth, LEGAL_TREAD_MM } from '../services/insights.service.js';
+import { tyreHealth, LEGAL_TREAD_MM, barToPsi, psiToBar, pressureStatus } from '../services/insights.service.js';
 
 const TYRE_FIELDS = [
   'vehicle_id', 'position', 'status', 'brand', 'model', 'size_spec', 'serial_number',
@@ -82,6 +82,16 @@ function validate(data, { partial = false } = {}) {
   if (errors.length) throw new ApiError(400, errors.join(' • '));
 }
 
+function formatTyreRow(row) {
+  return {
+    ...row,
+    healthScore: tyreHealth(row),
+    last_pressure_bar: psiToBar(row.last_pressure_psi),
+    target_pressure_bar: psiToBar(row.target_pressure_psi),
+    pressureStatus: pressureStatus(row.last_pressure_psi, row.target_pressure_psi),
+  };
+}
+
 const SELECT_WITH_VEHICLE = `
   SELECT t.*, v.name AS vehicle_name, v.plate AS plate, v.vehicle_type
     FROM tyres t
@@ -122,7 +132,7 @@ export const listTyres = asyncHandler(async (req, res) => {
     params,
   );
 
-  const data = rows.map((t) => ({ ...t, healthScore: tyreHealth(t) }));
+  const data = rows.map(formatTyreRow);
   res.json({ success: true, data });
 });
 
@@ -130,7 +140,7 @@ export const listTyres = asyncHandler(async (req, res) => {
 export const getTyre = asyncHandler(async (req, res) => {
   const [rows] = await pool.query(`${SELECT_WITH_VEHICLE} WHERE t.id = ?`, [Number(req.params.id)]);
   if (!rows.length) throw new ApiError(404, 'Tyre not found');
-  res.json({ success: true, data: { ...rows[0], healthScore: tyreHealth(rows[0]) } });
+  res.json({ success: true, data: formatTyreRow(rows[0]) });
 });
 
 // POST /api/tyres
@@ -297,15 +307,24 @@ export const updateReading = asyncHandler(async (req, res) => {
 
   const data = {};
   const tread = toNumber(req.body?.current_tread_mm, null);
-  const pressure = toNumber(req.body?.last_pressure_psi, null);
+  let pressure = toNumber(req.body?.last_pressure_psi, null);
+  const pressureBar = toNumber(req.body?.last_pressure_bar, null);
+  const unit = String(req.body?.pressure_unit || 'psi').toLowerCase();
+  const rawPressure = toNumber(req.body?.pressure, null);
   const currentKm = toNumber(req.body?.current_km, null);
+
+  if (pressure === null && pressureBar !== null) {
+    pressure = barToPsi(pressureBar);
+  } else if (pressure === null && rawPressure !== null) {
+    pressure = unit === 'bar' ? barToPsi(rawPressure) : rawPressure;
+  }
 
   if (tread !== null) {
     if (tread < 0 || tread > 20) throw new ApiError(400, 'Tread must be between 0 and 20 mm');
     data.current_tread_mm = tread;
   }
   if (pressure !== null) {
-    if (pressure < 0 || pressure > 150) throw new ApiError(400, 'Pressure must be between 0 and 150 psi');
+    if (pressure < 0 || pressure > 150) throw new ApiError(400, 'Pressure must be between 0 and 150 psi (0–10.3 bar)');
     data.last_pressure_psi = pressure;
   }
   if (currentKm !== null && currentKm >= 0) data.current_km = currentKm;
@@ -316,7 +335,7 @@ export const updateReading = asyncHandler(async (req, res) => {
 
   await pool.query(`UPDATE tyres SET ? WHERE id = ?`, [data, id]);
   const [rows] = await pool.query(`${SELECT_WITH_VEHICLE} WHERE t.id = ?`, [id]);
-  res.json({ success: true, message: 'Reading saved', data: rows[0] });
+  res.json({ success: true, message: 'Reading saved', data: formatTyreRow(rows[0]) });
 });
 
 // DELETE /api/tyres/:id

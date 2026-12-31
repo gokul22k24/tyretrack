@@ -6,6 +6,8 @@ import {
   monthlySpend,
   tyreHealth,
   vehicleHealth,
+  psiToBar,
+  pressureStatus,
 } from '../services/insights.service.js';
 import { loadAlertContext } from './alert.controller.js';
 
@@ -47,7 +49,10 @@ export const dashboardSummary = asyncHandler(async (req, res) => {
         current_tread_mm: Number(t.current_tread_mm),
         initial_tread_mm: Number(t.initial_tread_mm),
         last_pressure_psi: Number(t.last_pressure_psi),
+        last_pressure_bar: psiToBar(t.last_pressure_psi),
         target_pressure_psi: Number(t.target_pressure_psi),
+        target_pressure_bar: psiToBar(t.target_pressure_psi),
+        pressureStatus: pressureStatus(t.last_pressure_psi, t.target_pressure_psi),
         current_km: Number(t.current_km || 0),
         estimated_remaining_km: t.estimated_remaining_km,
         last_checked_at: t.last_checked_at,

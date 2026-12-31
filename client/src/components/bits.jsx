@@ -1,7 +1,7 @@
 import { Car, CarFront, Truck, Bike, Disc3 } from 'lucide-react';
 import { Badge, ProgressBar } from './ui.jsx';
 import { SERVICE_TYPE_MAP, SEVERITY_META, POSITION_LABELS } from '../lib/constants.js';
-import { healthTone, treadTone } from '../lib/utils.js';
+import { healthTone, treadTone, getPressureStatus, psiToBar } from '../lib/utils.js';
 
 export function VehicleTypeIcon({ type, size = 20, className }) {
   const props = { size, className, strokeWidth: 2 };
@@ -112,6 +112,34 @@ export function TyreBrand({ brand, model, size }) {
         </p>
         <p className="truncate text-xs font-medium text-slate-400">{size || 'Size not set'}</p>
       </div>
+    </div>
+  );
+}
+
+export function PressureBadge({ pressurePsi, targetPsi }) {
+  const meta = getPressureStatus(pressurePsi, targetPsi);
+  return (
+    <Badge tone={meta.tone} dot>
+      {meta.label}
+    </Badge>
+  );
+}
+
+export function PressureCell({ pressurePsi, targetPsi }) {
+  const p = Number(pressurePsi || 0);
+  const t = Number(targetPsi || 0);
+  const pBar = psiToBar(p).toFixed(2);
+  const tBar = psiToBar(t).toFixed(2);
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center gap-2 whitespace-nowrap">
+        <span className="font-bold text-navy-900">{p.toFixed(1)} psi</span>
+        <span className="text-xs font-medium text-slate-500">({pBar} bar)</span>
+        <PressureBadge pressurePsi={p} targetPsi={t} />
+      </div>
+      <p className="text-[11px] text-slate-400">
+        Rec: {t.toFixed(1)} psi ({tBar} bar)
+      </p>
     </div>
   );
 }

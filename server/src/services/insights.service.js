@@ -8,6 +8,29 @@
 
 export const LEGAL_TREAD_MM = 1.6;
 const MS_PER_YEAR = 365.25 * 24 * 60 * 60 * 1000;
+const PSI_PER_BAR = 14.5037738;
+
+export function psiToBar(psi) {
+  const n = Number(psi);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.round(n * (1 / PSI_PER_BAR) * 100) / 100;
+}
+
+export function barToPsi(bar) {
+  const n = Number(bar);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.round(n * PSI_PER_BAR * 10) / 10;
+}
+
+export function pressureStatus(pressurePsi, targetPsi) {
+  const p = Number(pressurePsi || 0);
+  const t = Number(targetPsi || 0);
+  if (!(p > 0) || !(t > 0)) return 'unknown';
+  const diff = p - t;
+  if (diff <= -3) return 'low';
+  if (diff >= 3) return 'high';
+  return 'normal';
+}
 
 function num(value, fallback = 0) {
   const n = Number(value);
@@ -122,15 +145,27 @@ export function buildAlerts(vehicles, tyres, lastRotationByVehicle) {
     const pressure = num(tyre.last_pressure_psi, 0);
     if (target > 0 && pressure > 0) {
       const diff = pressure - target;
-      if (Math.abs(diff) >= 6) {
+      const pBar = psiToBar(pressure).toFixed(2);
+      const tBar = psiToBar(target).toFixed(2);
+      if (diff <= -3) {
         alerts.push({
           ...base,
           id: `pressure-${tyre.id}`,
-          severity: Math.abs(diff) >= 10 ? 'high' : 'warning',
+          severity: Math.abs(diff) >= 6 ? 'high' : 'warning',
           category: 'pressure',
-          title: diff < 0 ? 'Tyre significantly under-inflated' : 'Tyre over-inflated',
-          message: `${tyre.position || 'Tyre'} is at ${pressure.toFixed(1)} psi vs target ${target.toFixed(1)} psi (${diff > 0 ? '+' : ''}${diff.toFixed(1)} psi). Correct when cold.`,
-          action: { label: 'Update pressure', to: `/tyres?vehicle=${tyre.vehicle_id}` },
+          title: 'Low tyre pressure',
+          message: `${tyre.position || 'Tyre'} is at ${pressure.toFixed(1)} psi (${pBar} bar) vs recommended ${target.toFixed(1)} psi (${tBar} bar) — ${diff.toFixed(1)} psi low.`,
+          action: { label: 'Record pressure', to: `/tyres?vehicle=${tyre.vehicle_id}` },
+        });
+      } else if (diff >= 3) {
+        alerts.push({
+          ...base,
+          id: `pressure-${tyre.id}`,
+          severity: Math.abs(diff) >= 6 ? 'high' : 'warning',
+          category: 'pressure',
+          title: 'High tyre pressure',
+          message: `${tyre.position || 'Tyre'} is at ${pressure.toFixed(1)} psi (${pBar} bar) vs recommended ${target.toFixed(1)} psi (${tBar} bar) — +${diff.toFixed(1)} psi high.`,
+          action: { label: 'Record pressure', to: `/tyres?vehicle=${tyre.vehicle_id}` },
         });
       }
     }

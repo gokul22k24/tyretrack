@@ -31,13 +31,14 @@ import {
   HealthBar,
   HealthBadge,
   PositionBadge,
+  PressureBadge,
   SeverityBadge,
   ServiceBadge,
   positionLabel,
 } from '../components/bits.jsx';
 import { useFetch } from '../lib/hooks.js';
 import { api } from '../lib/api.js';
-import { currency, formatDate, formatNumber, healthTone, treadTone } from '../lib/utils.js';
+import { currency, formatDate, formatNumber, healthTone, psiToBar, treadTone } from '../lib/utils.js';
 
 function TyreConditionCard({ tyre, vehicleId }) {
   if (!tyre || tyre.empty) {
@@ -102,15 +103,23 @@ function TyreConditionCard({ tyre, vehicleId }) {
 
         <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-2.5 text-xs">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Pressure</p>
-            <p className={psiAlert ? 'mt-0.5 font-extrabold text-rose-600' : 'mt-0.5 font-extrabold text-navy-900'}>
-              {tyre.last_pressure_psi || 0}{' '}
-              <span className="font-medium text-slate-400">/ {tyre.target_pressure_psi} psi</span>
+            <div className="flex items-center justify-between gap-1">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Pressure</p>
+              <PressureBadge
+                pressurePsi={tyre.last_pressure_psi}
+                targetPsi={tyre.target_pressure_psi}
+              />
+            </div>
+            <p className={psiAlert ? 'mt-1 font-extrabold text-rose-600' : 'mt-1 font-extrabold text-navy-900'}>
+              {Number(tyre.last_pressure_psi || 0).toFixed(1)} psi
+            </p>
+            <p className="text-[11px] text-slate-400">
+              {psiToBar(tyre.last_pressure_psi).toFixed(2)} bar (rec {Number(tyre.target_pressure_psi || 0).toFixed(0)} psi)
             </p>
           </div>
           <div>
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Tyre mileage</p>
-            <p className="mt-0.5 font-extrabold text-navy-900">
+            <p className="mt-1 font-extrabold text-navy-900">
               {formatNumber(tyre.current_km)} km
             </p>
           </div>
