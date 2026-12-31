@@ -112,3 +112,12 @@ export function getPressureStatus(pressurePsi, targetPsi) {
   if (diff >= 3) return { status: 'high', label: 'High', tone: 'orange', diffPsi: diff };
   return { status: 'normal', label: 'Normal', tone: 'emerald', diffPsi: diff };
 }
+
+export function getTreadCondition(mm) {
+  const v = Number(mm);
+  if (!Number.isFinite(v)) return { key: 'good', label: 'Good', tone: 'emerald' };
+  if (v <= 1.6) return { key: 'critical', label: 'Legal Limit', tone: 'rose' };
+  if (v < 3.0) return { key: 'replace_soon', label: 'Replace Soon', tone: 'orange' };
+  if (v < 5.0) return { key: 'monitor', label: 'Monitor', tone: 'amber' };
+  return { key: 'good', label: 'Good', tone: 'emerald' };
+}

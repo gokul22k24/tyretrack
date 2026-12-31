@@ -92,6 +92,8 @@ export const api = {
   saveReading: (id, body) => http.patch(`/tyres/${id}/reading`, body),
   pressureHistory: (params) => http.get('/tyres/pressure-history', { params }),
   recordPressure: (body) => http.post('/tyres/pressure-history', body),
+  treadHistory: (params) => http.get('/tyres/tread-history', { params }),
+  recordTread: (body) => http.post('/tyres/tread-history', body),
   deleteTyre: (id) => http.delete(`/tyres/${id}`),
 
   // Services

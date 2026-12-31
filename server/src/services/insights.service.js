@@ -32,6 +32,15 @@ export function pressureStatus(pressurePsi, targetPsi) {
   return 'normal';
 }
 
+export function treadCondition(treadMm) {
+  const mm = Number(treadMm);
+  if (!Number.isFinite(mm)) return 'good';
+  if (mm <= LEGAL_TREAD_MM) return 'critical';
+  if (mm < 3.0) return 'replace_soon';
+  if (mm < 5.0) return 'monitor';
+  return 'good';
+}
+
 function num(value, fallback = 0) {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;

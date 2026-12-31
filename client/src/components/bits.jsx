@@ -1,7 +1,7 @@
 import { Car, CarFront, Truck, Bike, Disc3 } from 'lucide-react';
 import { Badge, ProgressBar } from './ui.jsx';
 import { SERVICE_TYPE_MAP, SEVERITY_META, POSITION_LABELS } from '../lib/constants.js';
-import { healthTone, treadTone, getPressureStatus, psiToBar } from '../lib/utils.js';
+import { healthTone, treadTone, getPressureStatus, getTreadCondition, psiToBar } from '../lib/utils.js';
 
 export function VehicleTypeIcon({ type, size = 20, className }) {
   const props = { size, className, strokeWidth: 2 };
@@ -70,15 +70,27 @@ export function HealthBar({ score, showLabel = true }) {
   );
 }
 
+export function TreadConditionBadge({ mm }) {
+  const meta = getTreadCondition(mm);
+  return (
+    <Badge tone={meta.tone} dot>
+      {meta.label}
+    </Badge>
+  );
+}
+
 export function TreadCell({ mm, showBar = true }) {
   const value = Number(mm || 0);
   const tone = treadTone(value);
   const pct = Math.min(100, (value / 9) * 100);
   return (
-    <div className="min-w-[110px]">
-      <div className="flex items-baseline gap-1">
-        <span className="text-sm font-extrabold text-slate-800">{value.toFixed(1)}</span>
-        <span className="text-[11px] font-semibold text-slate-400">mm</span>
+    <div className="min-w-[125px]">
+      <div className="flex items-center gap-2">
+        <div className="flex items-baseline gap-1">
+          <span className="text-sm font-extrabold text-slate-800">{value.toFixed(1)}</span>
+          <span className="text-[11px] font-semibold text-slate-400">mm</span>
+        </div>
+        <TreadConditionBadge mm={value} />
       </div>
       {showBar && (
         <div className="mt-1 h-1.5 w-20 overflow-hidden rounded-full bg-slate-100">

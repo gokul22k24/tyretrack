@@ -1,6 +1,13 @@
 import { pool } from '../config/db.js';
 import { asyncHandler, ApiError, toNumber, todayISO } from '../utils/http.js';
-import { tyreHealth, LEGAL_TREAD_MM, barToPsi, psiToBar, pressureStatus } from '../services/insights.service.js';
+import {
+  tyreHealth,
+  LEGAL_TREAD_MM,
+  barToPsi,
+  psiToBar,
+  pressureStatus,
+  treadCondition,
+} from '../services/insights.service.js';
 
 const TYRE_FIELDS = [
   'vehicle_id', 'position', 'status', 'brand', 'model', 'size_spec', 'serial_number',
@@ -357,6 +364,24 @@ export const updateReading = asyncHandler(async (req, res) => {
     );
   }
 
+  if (tread !== null) {
+    await pool.query(
+      `INSERT INTO tread_readings
+        (vehicle_id, tyre_id, position, tread_mm, odometer_km, condition_status, recorded_at, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        existing[0].vehicle_id,
+        id,
+        existing[0].position,
+        tread,
+        currentKm !== null && currentKm >= 0 ? currentKm : Number(existing[0].current_km || 0),
+        treadCondition(tread),
+        recordedAt,
+        notes,
+      ],
+    );
+  }
+
   const [rows] = await pool.query(`${SELECT_WITH_VEHICLE} WHERE t.id = ?`, [id]);
   res.json({ success: true, message: 'Reading saved', data: formatTyreRow(rows[0]) });
 });
@@ -455,6 +480,103 @@ export const createPressureReading = asyncHandler(async (req, res) => {
   );
 
   res.status(201).json({ success: true, message: 'Pressure reading recorded', data: rows[0] });
+});
+
+// GET /api/tyres/tread-history?vehicleId=&position=&condition=&from=&to=
+export const listTreadHistory = asyncHandler(async (req, res) => {
+  const { vehicleId, position, condition, from, to } = req.query;
+  const clauses = [];
+  const params = [];
+
+  if (vehicleId) {
+    clauses.push('tr.vehicle_id = ?');
+    params.push(Number(vehicleId));
+  }
+  if (position) {
+    clauses.push('tr.position = ?');
+    params.push(String(position).trim().toUpperCase());
+  }
+  if (condition && ['good', 'monitor', 'replace_soon', 'critical'].includes(String(condition))) {
+    clauses.push('tr.condition_status = ?');
+    params.push(String(condition));
+  }
+  if (from) {
+    clauses.push('tr.recorded_at >= ?');
+    params.push(String(from).slice(0, 10));
+  }
+  if (to) {
+    clauses.push('tr.recorded_at <= ?');
+    params.push(String(to).slice(0, 10));
+  }
+
+  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+  const [rows] = await pool.query(
+    `SELECT tr.*, v.name AS vehicle_name, v.plate AS plate,
+            t.brand AS brand, t.model AS model, t.size_spec AS size_spec, t.initial_tread_mm
+       FROM tread_readings tr
+       JOIN vehicles v ON v.id = tr.vehicle_id
+       JOIN tyres t ON t.id = tr.tyre_id
+      ${where}
+      ORDER BY tr.recorded_at DESC, tr.id DESC
+      LIMIT 500`,
+    params,
+  );
+
+  res.json({ success: true, data: rows });
+});
+
+// POST /api/tyres/tread-history
+export const createTreadReading = asyncHandler(async (req, res) => {
+  const tyreId = toNumber(req.body?.tyre_id, null);
+  if (!tyreId) throw new ApiError(400, 'Select a tyre');
+
+  const [tyres] = await pool.query(
+    `SELECT t.*, v.odometer_km AS vehicle_odometer_km
+       FROM tyres t JOIN vehicles v ON v.id = t.vehicle_id
+      WHERE t.id = ?`,
+    [tyreId],
+  );
+  if (!tyres.length) throw new ApiError(404, 'Tyre not found');
+  const tyre = tyres[0];
+
+  const treadMm = toNumber(req.body?.tread_mm, null);
+  if (treadMm === null || treadMm < 0 || treadMm > 20) {
+    throw new ApiError(400, 'Tread depth must be between 0 and 20 mm');
+  }
+
+  const odometerKm = toNumber(req.body?.odometer_km, Number(tyre.vehicle_odometer_km || 0));
+  if (odometerKm < 0) throw new ApiError(400, 'Mileage cannot be negative');
+
+  const recordedAt = String(req.body?.recorded_at || todayISO()).slice(0, 10);
+  const notes = String(req.body?.notes || '').trim().slice(0, 250);
+  const cond = treadCondition(treadMm);
+
+  const [result] = await pool.query(
+    `INSERT INTO tread_readings
+      (vehicle_id, tyre_id, position, tread_mm, odometer_km, condition_status, recorded_at, notes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [tyre.vehicle_id, tyre.id, tyre.position, treadMm, odometerKm, cond, recordedAt, notes],
+  );
+
+  if (!tyre.last_checked_at || recordedAt >= String(tyre.last_checked_at).slice(0, 10)) {
+    const merged = withEstimatedLife({ ...tyre, current_tread_mm: treadMm });
+    await pool.query(
+      `UPDATE tyres SET current_tread_mm = ?, estimated_remaining_km = ?, last_checked_at = ? WHERE id = ?`,
+      [treadMm, merged.estimated_remaining_km, recordedAt, tyre.id],
+    );
+  }
+
+  const [rows] = await pool.query(
+    `SELECT tr.*, v.name AS vehicle_name, v.plate AS plate,
+            t.brand AS brand, t.model AS model, t.size_spec AS size_spec, t.initial_tread_mm
+       FROM tread_readings tr
+       JOIN vehicles v ON v.id = tr.vehicle_id
+       JOIN tyres t ON t.id = tr.tyre_id
+      WHERE tr.id = ?`,
+    [result.insertId],
+  );
+
+  res.status(201).json({ success: true, message: 'Tread depth measurement saved', data: rows[0] });
 });
 
 // DELETE /api/tyres/:id
