@@ -117,6 +117,51 @@ export async function initializeDatabase() {
         console.log('[init-db] Seeded starter pressure history.');
       }
     }
+
+    // Seed starter tread wear history if tread_readings is empty.
+    const [trRows] = await conn.query(
+      `SELECT COUNT(*) AS count FROM \`${dbName}\`.tread_readings;`,
+    );
+    if (Number(trRows[0].count) === 0) {
+      const [activeTyres] = await conn.query(
+        `SELECT t.id, t.vehicle_id, t.position, t.current_tread_mm, t.initial_tread_mm, v.odometer_km
+           FROM \`${dbName}\`.tyres t
+           JOIN \`${dbName}\`.vehicles v ON v.id = t.vehicle_id
+          WHERE t.status = 'active'
+          LIMIT 12`,
+      );
+      const offsets = [
+        { daysAgo: 60, addMm: 0.6, subKm: 2000 },
+        { daysAgo: 30, addMm: 0.3, subKm: 1000 },
+        { daysAgo: 0, addMm: 0, subKm: 0 },
+      ];
+      for (const t of activeTyres) {
+        for (const off of offsets) {
+          const maxTread = Number(t.initial_tread_mm || 8);
+          const mm = Math.min(maxTread, Math.round((Number(t.current_tread_mm) + off.addMm) * 100) / 100);
+          const odo = Math.max(0, Number(t.odometer_km || 0) - off.subKm);
+          const cond = mm <= 1.6 ? 'critical' : mm < 3.0 ? 'replace_soon' : mm < 5.0 ? 'monitor' : 'good';
+          await conn.query(
+            `INSERT INTO \`${dbName}\`.tread_readings
+              (vehicle_id, tyre_id, position, tread_mm, odometer_km, condition_status, recorded_at, notes)
+             VALUES (?, ?, ?, ?, ?, ?, DATE_SUB(CURDATE(), INTERVAL ? DAY), ?)`,
+            [
+              t.vehicle_id,
+              t.id,
+              t.position,
+              mm,
+              odo,
+              cond,
+              off.daysAgo,
+              off.daysAgo === 0 ? 'Latest tread measurement' : 'Periodic tread check',
+            ],
+          );
+        }
+      }
+      if (activeTyres.length) {
+        console.log('[init-db] Seeded starter tread wear history.');
+      }
+    }
     console.log(`[init-db] Database "${dbName}" is ready.`);
   } finally {
     await conn.end();
