@@ -40,6 +40,25 @@ export async function initializeDatabase() {
     console.log('[init-db] Applying schema...');
     await conn.query(readSql('schema.sql'));
 
+    // Ensure profile & account settings columns exist on pre-existing users tables.
+    const userColumns = [
+      ['phone', 'VARCHAR(25) NULL AFTER email'],
+      ['distance_unit', "ENUM('km','mi') NOT NULL DEFAULT 'km' AFTER role"],
+      ['pressure_unit', "ENUM('psi','bar','kpa') NOT NULL DEFAULT 'psi' AFTER distance_unit"],
+      ['email_alerts', 'TINYINT(1) NOT NULL DEFAULT 1 AFTER pressure_unit'],
+      ['rotation_reminders', 'TINYINT(1) NOT NULL DEFAULT 1 AFTER email_alerts'],
+    ];
+    for (const [col, def] of userColumns) {
+      const [cols] = await conn.query(
+        `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+          WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'users' AND COLUMN_NAME = ?`,
+        [dbName, col],
+      );
+      if (!cols.length) {
+        await conn.query(`ALTER TABLE \`${dbName}\`.users ADD COLUMN ${col} ${def};`);
+      }
+    }
+
     const [rows] = await conn.query(
       `SELECT COUNT(*) AS count FROM \`${dbName}\`.vehicles;`,
     );

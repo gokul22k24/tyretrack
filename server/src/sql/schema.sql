@@ -9,6 +9,29 @@ CREATE DATABASE IF NOT EXISTS tyretrack
 USE tyretrack;
 
 -- ---------------------------------------------------------------------
+-- Users (Authentication & Password Reset)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS users (
+  id                     INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  name                   VARCHAR(80)  NOT NULL,
+  email                  VARCHAR(120) NOT NULL,
+  phone                  VARCHAR(25)  NULL,
+  password_hash          VARCHAR(255) NOT NULL,
+  role                   ENUM('owner','manager','driver') NOT NULL DEFAULT 'owner',
+  distance_unit          ENUM('km','mi') NOT NULL DEFAULT 'km',
+  pressure_unit          ENUM('psi','bar','kpa') NOT NULL DEFAULT 'psi',
+  email_alerts           TINYINT(1)   NOT NULL DEFAULT 1,
+  rotation_reminders     TINYINT(1)   NOT NULL DEFAULT 1,
+  reset_token_hash       VARCHAR(64)  NULL,
+  reset_token_expires_at DATETIME     NULL,
+  created_at             TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at             TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_user_email (email),
+  KEY idx_user_reset_token (reset_token_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
 -- Vehicles
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS vehicles (

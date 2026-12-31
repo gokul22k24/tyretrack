@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { isDbConnected } from '../config/db.js';
+import { requireAuth } from '../middleware/auth.js';
+import authRoutes from './auth.routes.js';
 import vehicleRoutes from './vehicle.routes.js';
 import tyreRoutes from './tyre.routes.js';
 import serviceRoutes from './service.routes.js';
@@ -22,10 +24,14 @@ router.get('/health', (req, res) => {
   });
 });
 
-router.use('/dashboard', dashboardRoutes);
-router.use('/vehicles', vehicleRoutes);
-router.use('/tyres', tyreRoutes);
-router.use('/services', serviceRoutes);
-router.use('/alerts', alertRoutes);
+// Public auth endpoints
+router.use('/auth', authRoutes);
+
+// Protected fleet & tyre endpoints (JWT required)
+router.use('/dashboard', requireAuth, dashboardRoutes);
+router.use('/vehicles', requireAuth, vehicleRoutes);
+router.use('/tyres', requireAuth, tyreRoutes);
+router.use('/services', requireAuth, serviceRoutes);
+router.use('/alerts', requireAuth, alertRoutes);
 
 export default router;

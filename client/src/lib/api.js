@@ -1,17 +1,56 @@
 import axios from 'axios';
 
+const TOKEN_KEY = 'tyretrack_token';
+
+export function getAuthToken() {
+  try {
+    return localStorage.getItem(TOKEN_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setAuthToken(token) {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 // In dev, Vite proxies /api -> http://localhost:4000.
-// In production, serve the built client from the same origin or set a proxy.
 const http = axios.create({
   baseURL: '/api',
   timeout: 15000,
   headers: { 'Content-Type': 'application/json' },
 });
 
+http.interceptors.request.use((config) => {
+  const token = getAuthToken();
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
 // Unwrap the { success, data, message, meta } envelope.
 http.interceptors.response.use(
   (response) => response.data,
   (error) => {
+    const status = error?.response?.status;
+    const url = error?.config?.url || '';
+    const isAuthAttempt =
+      url.includes('/auth/login') ||
+      url.includes('/auth/register') ||
+      url.includes('/auth/forgot-password') ||
+      url.includes('/auth/reset-password');
+
+    if (status === 401 && !isAuthAttempt) {
+      setAuthToken('');
+      window.dispatchEvent(new CustomEvent('tyretrack:unauthorized'));
+    }
+
     const message =
       error?.response?.data?.message ||
       (error?.request ? 'Cannot reach the TyreTrack server. Is it running on port 4000?' : error.message) ||
@@ -22,6 +61,17 @@ http.interceptors.response.use(
 
 export const api = {
   health: () => http.get('/health'),
+
+  auth: {
+    register: (body) => http.post('/auth/register', body),
+    login: (body) => http.post('/auth/login', body),
+    logout: () => http.post('/auth/logout'),
+    me: () => http.get('/auth/me'),
+    updateProfile: (body) => http.put('/auth/profile', body),
+    changePassword: (body) => http.put('/auth/password', body),
+    forgotPassword: (body) => http.post('/auth/forgot-password', body),
+    resetPassword: (body) => http.post('/auth/reset-password', body),
+  },
 
   dashboard: () => http.get('/dashboard/summary'),
 

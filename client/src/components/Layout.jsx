@@ -8,16 +8,19 @@ import {
   Bell,
   Calculator,
   BookOpen,
+  UserCog,
   Menu,
   Plus,
   ArrowRight,
   X,
+  LogOut,
 } from 'lucide-react';
 import { Logo } from './Logo.jsx';
 import { Button } from './ui.jsx';
 import { useFetch } from '../lib/hooks.js';
 import { api } from '../lib/api.js';
-import { cx } from '../lib/utils.js';
+import { useAuth } from '../lib/auth.jsx';
+import { cx, initials } from '../lib/utils.js';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', shortLabel: 'Home', icon: LayoutDashboard, end: true },
@@ -27,6 +30,7 @@ const NAV_ITEMS = [
   { to: '/alerts', label: 'Alerts', shortLabel: 'Alerts', icon: Bell, alertBadge: true },
   { to: '/calculator', label: 'Calculator', icon: Calculator, desktopOnlyMobileBar: true },
   { to: '/guide', label: 'Care Guide', icon: BookOpen, desktopOnlyMobileBar: true },
+  { to: '/profile', label: 'Profile & Settings', icon: UserCog, desktopOnlyMobileBar: true },
 ];
 
 function HealthPill() {
@@ -78,7 +82,7 @@ function HealthPill() {
   );
 }
 
-function SidebarNav({ urgentCount, totalAlerts, onNavigate, showClose }) {
+function SidebarNav({ urgentCount, totalAlerts, onNavigate, showClose, user, onLogout }) {
   return (
     <div className="flex h-full flex-col bg-navy-900 text-white">
       <div className="flex items-center justify-between px-5 pb-4 pt-6">
@@ -142,7 +146,7 @@ function SidebarNav({ urgentCount, totalAlerts, onNavigate, showClose }) {
         })}
       </nav>
 
-      <div className="p-4">
+      <div className="space-y-3 p-4">
         <div className="rounded-2xl border border-white/10 bg-navy-800/80 p-4">
           <p className="text-[11px] font-extrabold uppercase tracking-wider text-electric-400">
             Tyre Care Tip
@@ -158,6 +162,33 @@ function SidebarNav({ urgentCount, totalAlerts, onNavigate, showClose }) {
             Open care guide <ArrowRight size={13} />
           </Link>
         </div>
+
+        {user && (
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-white/10 bg-navy-950/60 px-3 py-2.5">
+            <Link
+              to="/profile"
+              onClick={onNavigate}
+              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg transition hover:opacity-85"
+            >
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-electric-500 text-xs font-extrabold text-white">
+                {initials(user.name) || 'U'}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-bold text-white">{user.name}</p>
+                <p className="truncate text-[11px] text-slate-400">{user.email}</p>
+              </div>
+            </Link>
+            <button
+              type="button"
+              onClick={onLogout}
+              title="Sign out"
+              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-white/10 hover:text-white"
+              aria-label="Sign out"
+            >
+              <LogOut size={16} />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -166,6 +197,7 @@ function SidebarNav({ urgentCount, totalAlerts, onNavigate, showClose }) {
 export default function AppLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const location = useLocation();
+  const { user, logout } = useAuth();
 
   useEffect(() => {
     setDrawerOpen(false);
@@ -190,7 +222,7 @@ export default function AppLayout() {
     <div className="min-h-screen bg-[#F4F7FB]">
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-[260px] border-r border-navy-800 bg-navy-900 lg:block">
-        <SidebarNav urgentCount={urgentCount} totalAlerts={totalAlerts} />
+        <SidebarNav urgentCount={urgentCount} totalAlerts={totalAlerts} user={user} onLogout={logout} />
       </aside>
 
       {/* Mobile & Tablet drawer */}
@@ -206,6 +238,8 @@ export default function AppLayout() {
               totalAlerts={totalAlerts}
               onNavigate={() => setDrawerOpen(false)}
               showClose
+              user={user}
+              onLogout={logout}
             />
           </aside>
         </div>
@@ -237,6 +271,10 @@ export default function AppLayout() {
                   <span className="sm:hidden">Log</span>
                 </Button>
               </Link>
+              <Button size="sm" variant="secondary" onClick={logout} title="Sign out">
+                <LogOut size={15} />
+                <span className="hidden md:inline">Sign out</span>
+              </Button>
             </div>
           </div>
         </header>
